@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Now Playing</title>
+<style>
+:root{--a:#3b1670;--b:#0d0a2a;color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+body{height:100vh;overflow:hidden;background:linear-gradient(135deg,var(--a),var(--b));color:#fff;font:1.6vw -apple-system,"Segoe UI",Roboto,sans-serif;display:flex;gap:2vw;padding:4vw}
+.g{background:linear-gradient(160deg,#ffffff24,#ffffff0d);border:1px solid #ffffff33;border-radius:2vw;padding:2vw;min-width:0}
+#l{width:42%;display:flex;flex-direction:column;justify-content:center;gap:1vw}
+#art{width:20vw;height:20vw;border-radius:1.4vw;object-fit:cover;background:#0004}
+h1{font-size:2.4vw}h1,#who{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#who{opacity:.7}
+#bar{height:.5vw;background:#fff3;border-radius:1vw}#fill{height:100%;width:0;background:#fff;border-radius:1vw}
+button,input{font:inherit;color:#fff;background:#ffffff1f;border:1px solid #fff3;border-radius:2vw;padding:.4vw 1.2vw;cursor:pointer}
+button:focus,input:focus{outline:3px solid #fff}
+input[type=color]{width:4vw;height:2.6vw;padding:.2vw}
+.row{display:flex;gap:.7vw;flex-wrap:wrap;align-items:center}
+#r{flex:1;overflow:hidden;position:relative}
+#ly{position:absolute;left:2vw;right:2vw;top:45%;transition:transform .4s}
+#ly p{padding:.8vw 1vw;opacity:.4;font-size:2vw;border-radius:1vw}
+#ly p.on{opacity:1;font-weight:700;background:#ffffff26}
+#login{position:fixed;inset:0;display:none;place-content:center;background:#000c}
+</style></head><body>
+<section id="l" class="g">
+ <img id="art" alt=""><h1 id="name">Indíts el egy zenét</h1><div id="who">a telefonodon</div>
+ <div id="bar"><div id="fill"></div></div>
+ <div class="row"><button id="prev">⏮</button><button id="play">⏯</button><button id="next">⏭</button></div>
+ <div class="row"><input type="color" id="c1" aria-label="Első szín"><input type="color" id="c2" aria-label="Második szín"><button id="mode">Átmenet</button></div>
+ <div class="row" id="presets"></div>
+</section>
+<section id="r" class="g"><div id="ly"></div></section>
+<div id="login"><button id="in">Bejelentkezés Spotifyjal</button></div>
+<script>
+const CLIENT_ID = "IDE_MASOLD_A_CLIENT_ID-T";
+const REDIRECT = location.origin + location.pathname;
+const $ = id => document.getElementById(id);
+const store = (k,v) => v===undefined ? localStorage.getItem(k) : localStorage.setItem(k,v);
+
+// Háttér: csak te változtatod, számváltáskor megmarad
+let bg = JSON.parse(store("bg") || '{"a":"#3b1670","b":"#0d0a2a","g":true}');
+function paint(){
+  const s = document.documentElement.style;
+  s.setProperty("--a", bg.a); s.setProperty("--b", bg.g ? bg.b : bg.a);
+  $("c1").value = bg.a; $("c2").value = bg.b; $("c2").disabled = !bg.g;
+  $("mode").textContent = bg.g ? "Átmenet" : "Egyszínű";
+  store("bg", JSON.stringify(bg));
+}
+$("c1").oninput = e => { bg.a = e.target.value; paint(); };
+$("c2").oninput = e => { bg.b = e.target.value; paint(); };
+$("mode").onclick = () => { bg.g = !bg.g; paint(); };
+[["Lila","#3b1670","#0d0a2a"],["Kék","#0b3d91","#050b24"],["Piros","#7a0f24","#1a0509"],["Zöld","#0f5c45","#04140f"],["Rózsa","#a8326e","#2a0f45"]]
+.forEach(([n,a,b]) => {
+  const el = document.createElement("button"); el.textContent = n;
+  el.onclick = () => { bg = {a,b,g:bg.g}; paint(); };
+  $("presets").append(el);
+});
+paint();
+
+// Bejelentkezés (PKCE)
+const b64 = u => btoa(String.fromCharCode(...u)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=/g,"");
+$("in").onclick = async () => {
+  const v = b64(crypto.getRandomValues(new Uint8Array(48))); store("verifier", v);
+  const c = b64(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v))));
+  location.href = "https://accounts.spotify.com/authorize?" + new URLSearchParams({
+    client_id:CLIENT_ID, response_type:"code", redirect_uri:REDIRECT, code_challenge_method:"S256", code_challenge:c,
+    scope:"user-read-playback-state user-modify-playback-state"});
+};
+async function token(params){
+  const r = await fetch("https://accounts.spotify.com/api/token", {method:"POST", body:new URLSearchParams({client_id:CLIENT_ID, ...params})});
+  const j = await r.json();
+  if(!r.ok){ if(j.error==="invalid_grant") localStorage.removeItem("refresh"); return; }
+  store("access", j.access_token); store("exp", Date.now() + (j.expires_in-60)*1000);
+  if(j.refresh_token) store("refresh", j.refresh_token);
+}
+async function api(path, method="GET"){
+  if(Date.now() > +store("exp")) await token({grant_type:"refresh_token", refresh_token:store("refresh")});
+  return fetch("https://api.spotify.com/v1/me/player" + path, {method, headers:{Authorization:"Bearer " + store("access")}});
+}
+
+// Lejátszás és dalszöveg
+let id, playing=false, pos=0, dur=1, at=0, lines=[], cur=-1, wait=0;
+async function poll(){
+  if(!store("refresh")){ $("login").style.display="grid"; return; }
+  try{
+    const r = await api("");
+    if(r.status===429) wait = Date.now() + 1000*(+r.headers.get("Retry-After") || 30);
+    if(r.status!==200) { playing=false; return; }
+    const d = await r.json(), t = d.item;
+    if(!t || !t.album) return;
+    playing=d.is_playing; pos=d.progress_ms; dur=t.duration_ms; at=Date.now();
+    if(t.id!==id){
+      id=t.id; $("name").textContent=t.name; $("who").textContent=t.artists.map(a=>a.name).join(", ");
+      $("art").src=t.album.images[0]?.url || ""; lyrics(t);
+    }
+  }catch(e){ console.error(e); }
+}
+function show(list){
+  lines=list; cur=-1; $("ly").style.transform="";
+  $("ly").replaceChildren(...list.map(l => Object.assign(document.createElement("p"), {textContent:l.text || "♪"})));
+}
+async function lyrics(t){
+  show([]); const mine=t.id;
+  try{
+    const r = await fetch("https://lrclib.net/api/get?" + new URLSearchParams({track_name:t.name, artist_name:t.artists[0].name, album_name:t.album.name, duration:Math.round(t.duration_ms/1000)}));
+    const j = r.ok ? await r.json() : {};
+    if(mine!==id) return;
+    const list = (j.syncedLyrics || "").split("\n").map(s => s.match(/^\[(\d+):([\d.]+)\]\s*(.*)/)).filter(Boolean)
+      .map(m => ({ms:(+m[1]*60 + +m[2])*1000, text:m[3]}));
+    show(list.length ? list : [{ms:0, text:"Ehhez nincs szinkronizált dalszöveg"}]);
+  }catch(e){ if(mine===id) show([{ms:0, text:"A dalszöveg nem töltött be"}]); }
+}
+setInterval(() => {
+  const now = Math.min(dur, pos + (playing ? Date.now()-at : 0));
+  $("fill").style.width = now/dur*100 + "%";
+  let i=-1; while(i+1<lines.length && lines[i+1].ms<=now) i++;
+  if(i!==cur){
+    cur=i; [...$("ly").children].forEach((p,n) => p.className = n===i ? "on" : "");
+    const p=$("ly").children[i]; $("ly").style.transform = p ? `translateY(${-p.offsetTop}px)` : "";
+  }
+}, 300);
+const send = async (p,m) => { await api(p,m); setTimeout(poll, 500); };
+$("play").onclick = () => send(playing ? "/pause" : "/play", "PUT");
+$("next").onclick = () => send("/next", "POST");
+$("prev").onclick = () => send("/previous", "POST");
+
+(async () => {
+  const code = new URLSearchParams(location.search).get("code");
+  if(code){
+    await token({grant_type:"authorization_code", code, redirect_uri:REDIRECT, code_verifier:store("verifier")});
+    history.replaceState(null, "", REDIRECT);
+  }
+  (async function loop(){ if(Date.now()>wait) await poll(); setTimeout(loop, 3000); })();
+})();
+</script></body></html>
