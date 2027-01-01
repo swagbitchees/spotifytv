@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Now Playing</title>
+<style>
+:root{--a:#3b1670;--b:#0d0a2a;color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+body{height:100vh;overflow:hidden;background:linear-gradient(135deg,var(--a),var(--b));color:#fff;font:1.6vw -apple-system,"Segoe UI",Roboto,sans-serif;display:flex;gap:2vw;padding:4vw}
+.g{background:linear-gradient(160deg,#ffffff24,#ffffff0d);border:1px solid #ffffff33;border-radius:2vw;padding:2vw;min-width:0}
+#l{width:42%;display:flex;flex-direction:column;justify-content:center;gap:1vw}
+#art{width:20vw;height:20vw;border-radius:1.4vw;object-fit:cover;background:#0004}
+h1{font-size:2.4vw}h1,#who{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#who{opacity:.7}
+#bar{height:.5vw;background:#fff3;border-radius:1vw}#fill{height:100%;width:0;background:#fff;border-radius:1vw}
+button,input{font:inherit;color:#fff;background:#ffffff1f;border:1px solid #fff3;border-radius:2vw;padding:.4vw 1.2vw;cursor:pointer}
+button:focus,input:focus{outline:3px solid #fff}
+input[type=color]{width:4vw;height:2.6vw;padding:.2vw}
+.row{display:flex;gap:.7vw;flex-wrap:wrap;align-items:center}
+#r{flex:1;overflow:hidden;position:relative}
+#ly{position:absolute;left:2vw;right:2vw;top:45%;transition:transform .4s}
+#ly p{padding:.8vw 1vw;opacity:.4;font-size:2vw;border-radius:1vw}
+#ly p.on{opacity:1;font-weight:700;background:#ffffff26}
+#login{position:fixed;inset:0;display:none;place-content:center;background:#000c}
+/* glossy */
+body{font-family:-apple-system,"SF Pro Display",Inter,"Segoe UI",sans-serif;transition:--a .6s}
+body:before,body:after{content:"";position:fixed;width:70vw;height:70vw;border-radius:50%;pointer-events:none;z-index:-1;background:radial-gradient(closest-side,#ffffff38,transparent);top:-35vw;left:-15vw;animation:drift 18s ease-in-out infinite alternate}
+body:after{top:auto;left:auto;bottom:-40vw;right:-20vw;background:radial-gradient(closest-side,var(--a),transparent);filter:brightness(2);animation-delay:-9s}
+@keyframes drift{to{transform:translate(12vw,6vw)}}
+@media(prefers-reduced-motion:reduce){body:before,body:after{animation:none}}
+.g{background:linear-gradient(145deg,#ffffff38,#ffffff0a 40%,#00000026);border-color:#ffffff40;box-shadow:inset 0 1px 0 #ffffff80,0 2vw 5vw #0008}
+#art{width:23vw;height:23vw;align-self:center;box-shadow:0 2vw 4vw #000a,0 0 5vw #ffffff30;transition:transform .5s}
+body.paused #art{transform:scale(.88)}
+h1{font-weight:800;letter-spacing:-.02em}
+#l .row{justify-content:center}
+#prev,#play,#next{width:4.6vw;height:4.6vw;border-radius:50%;padding:0;box-shadow:inset 0 1px 0 #fff8}
+#play{background:#fff;color:#111}
+#ly p{font-size:3vw;font-weight:800;line-height:1.2;opacity:.28;transition:opacity .4s,transform .4s;transform-origin:left;transform:scale(.92)}
+#ly p.on{background:none;opacity:1;transform:none;text-shadow:0 0 2vw #ffffff90}
+#code{font-size:1.1vw;opacity:.6;text-align:center;overflow-wrap:anywhere}
+#remote{display:none;margin:auto;text-align:center;font-size:18px}
+body.remote{justify-content:center;padding:24px}
+body.remote .g{display:none}
+body.remote #remote{display:grid;gap:20px;justify-items:center}
+#wheel{width:min(80vw,340px);aspect-ratio:1;border-radius:50%;touch-action:none;background:radial-gradient(closest-side,#fff,transparent),conic-gradient(red,#ff0,#0f0,#0ff,#00f,#f0f,red);box-shadow:0 0 40px #0008,0 0 0 4px #fff6}
+#remote button{font-size:18px;border-radius:30px;padding:12px 20px}
+#remote button[aria-pressed=true]{background:#fff;color:#111}
+#dim{width:min(80vw,340px)}
+</style></head><body>
+<section id="l" class="g">
+ <img id="art" alt=""><h1 id="name">Indíts el egy zenét</h1><div id="who">a telefonodon</div>
+ <div id="bar"><div id="fill"></div></div>
+ <div class="row"><button id="prev">⏮</button><button id="play">⏯</button><button id="next">⏭</button></div>
+ <div class="row"><input type="color" id="c1" aria-label="Első szín"><input type="color" id="c2" aria-label="Második szín"><button id="mode">Átmenet</button></div>
+ <div class="row" id="presets"></div><div id="code"></div>
+</section>
+<section id="r" class="g"><div id="ly"></div></section>
+<div id="remote">
+ <div class="row"><button id="s1" aria-pressed="true">1. szín</button><button id="s2" aria-pressed="false">2. szín</button><button id="rm">Átmenet / egyszínű</button></div>
+ <div id="wheel" role="img" aria-label="Színkör"></div>
+ <label>Fényerő<br><input type="range" id="dim" min="10" max="100" value="60"></label>
+</div>
+<div id="login"><button id="in">Bejelentkezés Spotifyjal</button></div>
+<script>
+const CLIENT_ID = "IDE_MASOLD_A_CLIENT_ID-T";
+const REDIRECT = location.origin + location.pathname;
+const $ = id => document.getElementById(id);
+const store = (k,v) => v===undefined ? localStorage.getItem(k) : localStorage.setItem(k,v);
+
+// Háttér: csak te változtatod, számváltáskor megmarad
+let bg = JSON.parse(store("bg") || '{"a":"#3b1670","b":"#0d0a2a","g":true}');
+function paint(){
+  const s = document.documentElement.style;
+  s.setProperty("--a", bg.a); s.setProperty("--b", bg.g ? bg.b : bg.a);
+  $("c1").value = bg.a; $("c2").value = bg.b; $("c2").disabled = !bg.g;
+  $("mode").textContent = bg.g ? "Átmenet" : "Egyszínű";
+  store("bg", JSON.stringify(bg));
+}
+$("c1").oninput = e => { bg.a = e.target.value; paint(); };
+$("c2").oninput = e => { bg.b = e.target.value; paint(); };
+$("mode").onclick = () => { bg.g = !bg.g; paint(); };
+[["Lila","#3b1670","#0d0a2a"],["Kék","#0b3d91","#050b24"],["Piros","#7a0f24","#1a0509"],["Zöld","#0f5c45","#04140f"],["Rózsa","#a8326e","#2a0f45"]]
+.forEach(([n,a,b]) => {
+  const el = document.createElement("button"); el.textContent = n;
+  el.onclick = () => { bg = {a,b,g:bg.g}; paint(); };
+  $("presets").append(el);
+});
+paint();
+
+// Bejelentkezés (PKCE)
+const b64 = u => btoa(String.fromCharCode(...u)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=/g,"");
+$("in").onclick = async () => {
+  const v = b64(crypto.getRandomValues(new Uint8Array(48))); store("verifier", v);
+  const c = b64(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v))));
+  location.href = "https://accounts.spotify.com/authorize?" + new URLSearchParams({
+    client_id:CLIENT_ID, response_type:"code", redirect_uri:REDIRECT, code_challenge_method:"S256", code_challenge:c,
+    scope:"user-read-playback-state user-modify-playback-state"});
+};
+async function token(params){
+  const r = await fetch("https://accounts.spotify.com/api/token", {method:"POST", body:new URLSearchParams({client_id:CLIENT_ID, ...params})});
+  const j = await r.json();
+  if(!r.ok){ if(j.error==="invalid_grant") localStorage.removeItem("refresh"); return; }
+  store("access", j.access_token); store("exp", Date.now() + (j.expires_in-60)*1000);
+  if(j.refresh_token) store("refresh", j.refresh_token);
+}
+async function api(path, method="GET"){
+  if(Date.now() > +store("exp")) await token({grant_type:"refresh_token", refresh_token:store("refresh")});
+  return fetch("https://api.spotify.com/v1/me/player" + path, {method, headers:{Authorization:"Bearer " + store("access")}});
+}
+
+// Lejátszás és dalszöveg
+let id, playing=false, pos=0, dur=1, at=0, lines=[], cur=-1, wait=0;
+async function poll(){
+  if(!store("refresh")){ $("login").style.display="grid"; return; }
+  try{
+    const r = await api("");
+    if(r.status===429) wait = Date.now() + 1000*(+r.headers.get("Retry-After") || 30);
+    if(r.status!==200) { playing=false; return; }
+    const d = await r.json(), t = d.item;
+    if(!t || !t.album) return;
+    playing=d.is_playing; document.body.classList.toggle("paused",!playing); pos=d.progress_ms; dur=t.duration_ms; at=Date.now();
+    if(t.id!==id){
+      id=t.id; $("name").textContent=t.name; $("who").textContent=t.artists.map(a=>a.name).join(", ");
+      $("art").src=t.album.images[0]?.url || ""; lyrics(t);
+    }
+  }catch(e){ console.error(e); }
+}
+function show(list){
+  lines=list; cur=-1; $("ly").style.transform="";
+  $("ly").replaceChildren(...list.map(l => Object.assign(document.createElement("p"), {textContent:l.text || "♪"})));
+}
+async function lyrics(t){
+  show([]); const mine=t.id;
+  try{
+    const r = await fetch("https://lrclib.net/api/get?" + new URLSearchParams({track_name:t.name, artist_name:t.artists[0].name, album_name:t.album.name, duration:Math.round(t.duration_ms/1000)}));
+    const j = r.ok ? await r.json() : {};
+    if(mine!==id) return;
+    const list = (j.syncedLyrics || "").split("\n").map(s => s.match(/^\[(\d+):([\d.]+)\]\s*(.*)/)).filter(Boolean)
+      .map(m => ({ms:(+m[1]*60 + +m[2])*1000, text:m[3]}));
+    show(list.length ? list : [{ms:0, text:"Ehhez nincs szinkronizált dalszöveg"}]);
+  }catch(e){ if(mine===id) show([{ms:0, text:"A dalszöveg nem töltött be"}]); }
+}
+setInterval(() => {
+  const now = Math.min(dur, pos + (playing ? Date.now()-at : 0));
+  $("fill").style.width = now/dur*100 + "%";
+  let i=-1; while(i+1<lines.length && lines[i+1].ms<=now) i++;
+  if(i!==cur){
+    cur=i; [...$("ly").children].forEach((p,n) => p.className = n===i ? "on" : "");
+    const p=$("ly").children[i]; $("ly").style.transform = p ? `translateY(${-p.offsetTop}px)` : "";
+  }
+}, 300);
+const send = async (p,m) => { await api(p,m); setTimeout(poll, 500); };
+$("play").onclick = () => send(playing ? "/pause" : "/play", "PUT");
+$("next").onclick = () => send("/next", "POST");
+$("prev").onclick = () => send("/previous", "POST");
+
+// Telefonos távirányító (ntfy.sh továbbítja a színeket)
+const remote = new URLSearchParams(location.search).get("r");
+let room = remote || store("room");
+if(!room){ room = "sptv-" + b64(crypto.getRandomValues(new Uint8Array(9))); store("room", room); }
+let slot="a", hue=270, sat=70;
+const hex = (h,s,l) => "#" + [0,8,4].map(n => { const k=(n+h/30)%12;
+  return Math.round(255*(l - s*Math.min(l,1-l)*Math.max(-1,Math.min(k-3,9-k,1)))).toString(16).padStart(2,"0"); }).join("");
+const push = () => fetch("https://ntfy.sh/" + room, {method:"POST", body:JSON.stringify(bg)}).catch(()=>alert("Nem sikerült elküldeni, próbáld újra."));
+function pick(){ bg[slot] = hex(hue, sat/100, $("dim").value/200); paint(); }
+function touch(e){
+  const r=$("wheel").getBoundingClientRect(), x=e.clientX-r.left-r.width/2, y=e.clientY-r.top-r.height/2;
+  hue=(Math.atan2(x,-y)*180/Math.PI+360)%360; sat=Math.min(100, Math.hypot(x,y)/(r.width/2)*100); pick();
+}
+$("wheel").onpointerdown = e => { $("wheel").setPointerCapture(e.pointerId); touch(e); };
+$("wheel").onpointermove = e => { if(e.buttons) touch(e); };
+$("wheel").onpointerup = push;
+$("dim").oninput = pick; $("dim").onchange = push;
+$("rm").onclick = () => { bg.g=!bg.g; paint(); push(); };
+for(const [btn,k] of [["s1","a"],["s2","b"]]) $(btn).onclick = () => {
+  slot=k; $("s1").setAttribute("aria-pressed",k==="a"); $("s2").setAttribute("aria-pressed",k==="b"); };
+
+(async () => {
+  if(remote){ document.body.classList.add("remote"); return; }
+  $("code").textContent = "Telefonon nyisd meg: " + location.host + location.pathname + "?r=" + room;
+  new EventSource("https://ntfy.sh/" + room + "/sse").onmessage = e => {
+    try{ const n=JSON.parse(JSON.parse(e.data).message), ok=/^#[0-9a-f]{6}$/i;
+      if(ok.test(n.a) && ok.test(n.b)){ bg={a:n.a,b:n.b,g:!!n.g}; paint(); } }catch(err){}
+  };
+  const code = new URLSearchParams(location.search).get("code");
+  if(code){
+    await token({grant_type:"authorization_code", code, redirect_uri:REDIRECT, code_verifier:store("verifier")});
+    history.replaceState(null, "", REDIRECT);
+  }
+  (async function loop(){ if(Date.now()>wait) await poll(); setTimeout(loop, 3000); })();
+})();
+</script></body></html>
