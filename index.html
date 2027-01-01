@@ -53,12 +53,12 @@ button.primary{background:#fff;color:#140b24;font-weight:700}
   </div>
 </div>
 <div id="gate">
-  <div class="card box">
+  <form id="gateForm" class="card box" autocomplete="off">
     <h2>Belépés</h2>
     <input id="codeInp" type="password" placeholder="Kód" autocomplete="off" autofocus>
-    <button id="codeBtn" class="primary" type="button">Belépés</button>
+    <button id="codeBtn" class="primary" type="submit">Belépés</button>
     <div id="codeErr" style="color:#fda4af;min-height:1.2em"></div>
-  </div>
+  </form>
 </div>
 <div id="toast" class="hide"></div>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@4.3.8/dist/mqtt.min.js" defer></script>
@@ -142,7 +142,7 @@ button.primary{background:#fff;color:#140b24;font-weight:700}
     store('ver', ver);
     var digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(ver));
     var challenge = btoa(String.fromCharCode.apply(null, new Uint8Array(digest))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
-    location.href = 'https://accounts.spotify.com/authorize?' + new URLSearchParams({
+    var authUrl = 'https://accounts.spotify.com/authorize?' + new URLSearchParams({
       client_id: cid,
       response_type: 'code',
       redirect_uri: HOME,
@@ -150,6 +150,7 @@ button.primary{background:#fff;color:#140b24;font-weight:700}
       code_challenge: challenge,
       scope: 'streaming user-read-email user-read-private user-read-playback-state user-modify-playback-state playlist-read-private'
     });
+    window.location.assign(authUrl);
   }
 
   async function tokenReq(extra){
@@ -221,22 +222,36 @@ button.primary{background:#fff;color:#140b24;font-weight:700}
     $('gate').classList.toggle('hide', v);
   }
 
-  async function checkCodeAndGo(){
+  async function checkCodeAndGo(e){
+    if (e && e.preventDefault) e.preventDefault();
+    var btn = $('codeBtn');
     var v = ($('codeInp').value || '').trim().toLowerCase();
     if (v !== CODE) { $('codeErr').textContent = 'Hibás kód.'; return; }
     $('codeErr').textContent = '';
+    if (btn) { btn.disabled = true; btn.textContent = 'Belépés…'; }
     setUnlocked(true);
     pub('/c', { do: 'hello' });
-    if (tok && tok.r) {
-      startPolling();
-    } else {
+    try {
+      if (tok && tok.r) {
+        startPolling();
+        return;
+      }
       await spotifyLogin();
+    } catch (err) {
+      if (btn) { btn.disabled = false; btn.textContent = 'Belépés'; }
+      say(err && err.message ? err.message : 'Spotify hiba');
     }
   }
 
-  $('codeBtn').onclick = checkCodeAndGo;
-  $('codeInp').onkeydown = function(e){ if (e.key === 'Enter') checkCodeAndGo(); };
-  $('bLock').onclick = function(){ setUnlocked(false); $('codeInp').value = ''; $('codeInp').focus(); };
+  $('gateForm').addEventListener('submit', checkCodeAndGo);
+  $('codeBtn').addEventListener('click', checkCodeAndGo);
+  $('bLock').addEventListener('click', function(){
+    setUnlocked(false);
+    var btn = $('codeBtn');
+    if (btn) { btn.disabled = false; btn.textContent = 'Belépés'; }
+    $('codeInp').value = '';
+    $('codeInp').focus();
+  });
 
   async function runCmd(c){
     if (!c) return;
@@ -260,10 +275,10 @@ button.primary{background:#fff;color:#140b24;font-weight:700}
     }
   }
 
-  $('bPlay').onclick = function(){ runCmd({ do: 'toggle' }); };
-  $('bNext').onclick = function(){ runCmd({ do: 'next' }); };
-  $('bPrev').onclick = function(){ runCmd({ do: 'prev' }); };
-  $('seek').onchange = function(e){ runCmd({ do: 'seek', ms: Number(e.target.value) }); };
+  $('bPlay').addEventListener('click', function(){ runCmd({ do: 'toggle' }); });
+  $('bNext').addEventListener('click', function(){ runCmd({ do: 'next' }); });
+  $('bPrev').addEventListener('click', function(){ runCmd({ do: 'prev' }); });
+  $('seek').addEventListener('change', function(e){ runCmd({ do: 'seek', ms: Number(e.target.value) }); });
 
   (async function boot(){
     if (params.get('code')) {
@@ -282,7 +297,6 @@ button.primary{background:#fff;color:#140b24;font-weight:700}
       }
     }
 
-    // Mindig kóddal indul a kapu, kivéve ha épp most tért vissza a Spotify OAuth-ról
     var returnedFromSpotify = store('code_ok') === '1' && tok && tok.r;
     setUnlocked(Boolean(returnedFromSpotify));
     paint();
