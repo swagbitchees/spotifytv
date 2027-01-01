@@ -1,0 +1,19 @@
+{
+  "name": "Glass TV Remote",
+  "short_name": "Glass Remote",
+  "description": "Elite Apple-vibe vezérlőközpont és 2027-es zenei statisztika (pankesz)",
+  "start_url": "./remote.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#07040f",
+  "theme_color": "#07040f",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
