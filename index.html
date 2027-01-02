@@ -1,0 +1,938 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Glass TV</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#05020d;color:#fff;font-family:-apple-system,"SF Pro Display","Segoe UI",Roboto,sans-serif;overflow:hidden}
+#bg{position:fixed;inset:0;z-index:0;background:radial-gradient(circle at 18% 22%,rgba(109,40,217,.78),transparent 52%),radial-gradient(circle at 82% 76%,rgba(236,72,153,.62),transparent 55%),radial-gradient(circle at 55% 48%,rgba(30,27,75,.85),#05020d 78%);transition:background .45s ease}
+#galaxy{position:fixed;inset:0;z-index:1;pointer-events:none;opacity:0;transition:opacity .35s}
+#dim{position:fixed;inset:0;z-index:4;pointer-events:none;background:#000;opacity:0;transition:opacity .2s}
+#app{position:relative;z-index:2;height:100vh;width:100vw;display:flex;padding:4vh 3vw;gap:2vw}
+.card{background:rgba(10,6,20,.68);backdrop-filter:blur(24px);border-radius:32px;padding:24px;border:1px solid rgba(255,255,255,.09)}
+#left{width:40%;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:14px}
+#right{width:60%;display:flex;flex-direction:column;gap:12px}
+.art{width:32vh;height:32vh;max-width:100%;border-radius:22px;background:rgba(255,255,255,.08) center/cover;display:flex;align-items:center;justify-content:center;font-size:10vh}
+button,input{font:inherit;color:#fff;border:0;background:rgba(255,255,255,.14);border-radius:999px;padding:.65em 1.2em}
+.sym{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Segoe UI Symbol",sans-serif;font-weight:500;letter-spacing:-.02em;display:inline-flex;align-items:center;justify-content:center;min-width:44px;height:44px;padding:0 14px}
+button{cursor:pointer}
+button.primary{background:#fff;color:#140b24;font-weight:700}
+button.on{background:rgba(255,255,255,.9);color:#140b24}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+#seek{width:100%;accent-color:#fff}
+.time{width:100%;display:flex;justify-content:space-between;font-size:.82em;opacity:.7}
+#lines{flex:1;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:14px;padding:18px 20px 36px 8px;scrollbar-width:none;-ms-overflow-style:none;mask-image:linear-gradient(180deg,transparent 0%,#000 8%,#000 90%,transparent 100%);-webkit-mask-image:linear-gradient(180deg,transparent 0%,#000 8%,#000 90%,transparent 100%)}
+#lines::-webkit-scrollbar{display:none}
+#lines p{font-size:clamp(22px,3.1vh,40px);line-height:1.24;font-weight:700;letter-spacing:-.025em;overflow-wrap:anywhere;word-break:break-word;max-width:100%;opacity:.34;transition:opacity .28s ease,transform .32s cubic-bezier(.22,1,.36,1),color .28s ease;transform-origin:left center}
+#lines p.now{opacity:1;color:#fff;transform:none}
+#gear{position:fixed;right:18px;top:18px;z-index:25;width:46px;height:46px;padding:0;display:inline-flex;align-items:center;justify-content:center;background:rgba(16,11,28,.65);border:1px solid rgba(255,255,255,.18);opacity:.92;font-family:"SF Pro Display","Segoe UI Symbol",sans-serif;font-size:1.35rem;line-height:1;transition:transform .45s ease,background .2s ease}
+#gear:hover{opacity:1;background:rgba(255,255,255,.22);transform:rotate(90deg)}
+#settingsSheet{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:92%;max-width:600px;max-height:90vh;overflow:auto;z-index:40;background:#1b1230;border:1px solid rgba(255,255,255,.16);display:flex;flex-direction:column;gap:14px}
+.tune-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tune-grid label{display:flex;flex-direction:column;gap:6px;font-size:.85em;opacity:.9}
+input[type=range].hue{-webkit-appearance:none;appearance:none;width:100%;height:14px;border-radius:999px;background:linear-gradient(90deg,#ff0040 0%,#ff8000 17%,#ffff00 33%,#00ff80 50%,#00b8ff 67%,#7a00ff 83%,#ff0040 100%)}
+.checks{display:flex;gap:16px;flex-wrap:wrap;font-size:.9em}
+.checks label{display:flex;align-items:center;gap:8px;cursor:pointer}
+#gate{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:rgba(5,2,13,.94);backdrop-filter:blur(24px);padding:24px}
+.hide{display:none!important}
+.box{width:100%;max-width:390px;display:flex;flex-direction:column;gap:12px;text-align:center}
+.box input{text-align:center;letter-spacing:.12em;padding:.8em 1.1em;background:rgba(255,255,255,.12)}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:60;background:rgba(0,0,0,.82);padding:10px 18px;border-radius:999px}
+@media (max-width:900px){
+  html,body{overflow:auto}
+  #app{flex-direction:column;height:auto;min-height:100vh;padding-top:72px}
+  #left,#right{width:100%}
+}
+</style>
+</head>
+<body>
+<div id="bg"></div>
+<canvas id="galaxy" aria-hidden="true"></canvas>
+<div id="dim"></div>
+<button id="gear" type="button" aria-label="Beállítások">&#x2699;</button>
+<div id="app">
+  <div id="left" class="card">
+    <div id="art" class="art">♪</div>
+    <h1 id="title">Glass TV</h1>
+    <div id="artist" style="opacity:.7">Készen áll</div>
+    <input id="seek" type="range" min="0" max="100" value="0" aria-label="Tekerés">
+    <div class="time"><span id="now">0:00</span><span id="end">0:00</span></div>
+    <div class="row">
+      <button id="bShuf" class="sym" type="button" aria-label="Keverés">&#8645;</button>
+      <button id="bPrev" class="sym" type="button" aria-label="Előző">&#9198;</button>
+      <button id="bPlay" class="sym" type="button" aria-label="Lejátszás">&#9654;</button>
+      <button id="bNext" class="sym" type="button" aria-label="Következő">&#9197;</button>
+      <button id="bRep" class="sym" type="button" aria-label="Ismétlés">&#10227;</button>
+      <button id="bQueue" class="sym" type="button" aria-label="Várólista">&#9776;</button>
+    </div>
+  </div>
+  <div id="right" class="card">
+    <div id="meta" style="opacity:.75">Kapcsolódás…</div>
+    <div id="lines"><p class="now">Várakozás a lejátszásra…</p></div>
+  </div>
+</div>
+
+<div id="settingsSheet" class="card hide">
+  <h2 style="text-align:center">Beállítások</h2>
+  <div class="tune-grid">
+    <label>1. szín (bal)<input id="h1" class="hue" type="range" min="0" max="360" value="263"></label>
+    <label>2. szín (jobb)<input id="h2" class="hue" type="range" min="0" max="360" value="330"></label>
+  </div>
+  <div class="checks">
+    <label><input id="chkFollow" type="checkbox"> Borító követése</label>
+    <label><input id="chkGalaxy" type="checkbox"> Galaxy háttér</label>
+    <label style="flex:1">Fényerő: <span id="dimVal">100%</span><input id="rngDim" type="range" min="10" max="100" value="100"></label>
+  </div>
+  <div id="qrBox" style="display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px;border-radius:20px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1)">
+    <div id="qrSvg" style="width:156px;height:156px;padding:10px;border-radius:14px;background:#fff;display:flex;align-items:center;justify-content:center"></div>
+    <div id="qrLink" style="font-size:.76em;opacity:.75;word-break:break-all;text-align:center"></div>
+  </div>
+  <div class="row">
+    <button id="bFull" type="button">Teljes képernyő</button>
+    <button id="bClose" class="primary" type="button">Bezárás</button>
+  </div>
+</div>
+
+<div id="gate">
+  <div id="gateBox" class="card box">
+    <h2>Belépés</h2>
+    <input id="codeInp" type="password" placeholder="Kód" autocomplete="off" autofocus>
+    <button id="codeBtn" class="primary" type="button">Belépés</button>
+    <div id="codeErr" style="color:#fda4af;min-height:1.2em"></div>
+  </div>
+</div>
+<div id="toast" class="hide"></div>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@4.3.8/dist/mqtt.min.js" defer></script>
+<script>
+(function(){
+  var CODE = 'pankesz';
+  var DEFAULT_CID = 'f876677bc1a741c29e4895e6feec7198';
+  var HOME = location.origin + location.pathname;
+  var params = new URLSearchParams(location.search);
+
+  var S = { t:'Glass TV', a:'', img:'', p:false, pos:0, dur:0, sh:false, rp:'off', queue:false, c1:'#6d28d9', c2:'#ec4899', dim:0, followCover:false, galaxy:false, auth:false, devName:'', devId:'' };
+  var tok = null, pollTimer = null, lastTrackKey = '', lastCoverUrl = '', lines = [], syncedLines = [], mq = null, toastTimer = null;
+
+  var $ = function(id){ return document.getElementById(id); };
+  function store(k, v){
+    try {
+      if (v === undefined) return localStorage.getItem('gtv_' + k);
+      if (v === null) localStorage.removeItem('gtv_' + k);
+      else localStorage.setItem('gtv_' + k, String(v));
+    } catch (e) { return null; }
+  }
+  try { tok = JSON.parse(store('tok') || 'null'); } catch (e) {}
+  try {
+    var savedLook = JSON.parse(store('look') || 'null');
+    if (savedLook) {
+      S.c1 = savedLook.c1 || S.c1;
+      S.c2 = savedLook.c2 || S.c2;
+      S.dim = Number(savedLook.dim) || 0;
+      S.followCover = Boolean(savedLook.followCover);
+      S.galaxy = Boolean(savedLook.galaxy);
+    }
+  } catch (e) {}
+
+  function fmt(ms){
+    ms = Math.max(0, Number(ms) || 0);
+    return Math.floor(ms / 60000) + ':' + ('0' + (Math.floor(ms / 1000) % 60)).slice(-2);
+  }
+
+  function say(m){
+    var el = $('toast'); if (!el) return;
+    el.textContent = m; el.classList.remove('hide');
+    clearTimeout(toastTimer); toastTimer = setTimeout(function(){ el.classList.add('hide'); }, 4000);
+  }
+
+  function hslToHex(h, s, l){
+    s /= 100; l /= 100;
+    var k = function(n){ return (n + h / 30) % 12; };
+    var a = s * Math.min(l, 1 - l);
+    var f = function(n){ return l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1)); };
+    var hx = function(x){ return ('0' + Math.round(255 * x).toString(16)).slice(-2); };
+    return '#' + hx(f(0)) + hx(f(8)) + hx(f(4));
+  }
+
+  function hexToRgb(hex){
+    var m = String(hex || '').replace('#', '').match(/^([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
+    if (!m) return [139, 92, 246];
+    return [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)];
+  }
+
+  function fallbackCoverColors(url){
+    var h = 0;
+    for (var i = 0; i < url.length; i++) h = ((h << 5) - h + url.charCodeAt(i)) | 0;
+    var hue1 = Math.abs(h) % 360;
+    var hue2 = (hue1 + 52 + (Math.abs(h >> 8) % 90)) % 360;
+    return [hslToHex(hue1, 78, 46), hslToHex(hue2, 74, 42)];
+  }
+
+  function applyCoverPalette(c1, c2){
+    window.__gtvCoverRgb = [hexToRgb(c1), hexToRgb(c2)];
+    if (!S.followCover) return;
+    S.c1 = c1; S.c2 = c2;
+    store('look', JSON.stringify({ c1:S.c1, c2:S.c2, dim:S.dim, followCover:S.followCover, galaxy:S.galaxy }));
+    paint();
+    pub('/s', { S: S });
+  }
+
+  function matchCoverColors(url, force){
+    if (!url) return;
+    if (!force && url === lastCoverUrl && window.__gtvCoverRgb) {
+      if (S.followCover) paint();
+      return;
+    }
+    lastCoverUrl = url;
+    var fb = fallbackCoverColors(url);
+    var im = new Image();
+    im.crossOrigin = 'anonymous';
+    im.onload = function(){
+      try {
+        var cv = document.createElement('canvas'); cv.width = 24; cv.height = 24;
+        var ctx = cv.getContext('2d'); ctx.drawImage(im, 0, 0, 24, 24);
+        var d = ctx.getImageData(0, 0, 24, 24).data;
+        var buckets = new Map();
+        for (var i = 0; i < d.length; i += 4) {
+          var r = d[i], g = d[i+1], b = d[i+2];
+          var lum = (r + g + b) / 3;
+          if (lum < 14 || lum > 246) continue;
+          var maxc = Math.max(r, g, b), minc = Math.min(r, g, b);
+          var sat = maxc ? (maxc - minc) / maxc : 0;
+          var qr = Math.round(r / 36) * 36;
+          var qg = Math.round(g / 36) * 36;
+          var qb = Math.round(b / 36) * 36;
+          var key = qr + ',' + qg + ',' + qb;
+          var prev = buckets.get(key) || { r:0, g:0, b:0, n:0, score:0 };
+          prev.r += r; prev.g += g; prev.b += b; prev.n += 1;
+          prev.score += 1 + sat * 2.4;
+          buckets.set(key, prev);
+        }
+        var ranked = Array.from(buckets.values()).sort(function(a, b){ return b.score - a.score; });
+        var toHex = function(item, fallback){
+          if (!item || !item.n) return fallback;
+          return '#' + [item.r / item.n, item.g / item.n, item.b / item.n].map(function(v){
+            return ('0' + Math.max(0, Math.min(255, Math.round(v * 0.92))).toString(16)).slice(-2);
+          }).join('');
+        };
+        var c1 = toHex(ranked[0], fb[0]);
+        var second = ranked.find(function(x){
+          var c = toHex(x, fb[1]);
+          var a = hexToRgb(c1), b = hexToRgb(c);
+          return Math.hypot(a[0]-b[0], a[1]-b[1], a[2]-b[2]) > 44;
+        }) || ranked[1] || ranked[0];
+        var c2 = toHex(second, fb[1]);
+        applyCoverPalette(c1, c2);
+      } catch (e) {
+        applyCoverPalette(fb[0], fb[1]);
+      }
+    };
+    im.onerror = function(){
+      applyCoverPalette(fb[0], fb[1]);
+    };
+    im.src = url;
+  }
+
+  function extractCover(url){
+    if (!url || !S.followCover) return;
+    matchCoverColors(url, false);
+  }
+
+  function paint(){
+    var aRgb = hexToRgb(S.c1).join(','), bRgb = hexToRgb(S.c2).join(',');
+    $('bg').style.background =
+      'radial-gradient(circle at 16% 24%,rgba(' + aRgb + ',0.72),transparent 54%),' +
+      'radial-gradient(circle at 84% 74%,rgba(' + bRgb + ',0.66),transparent 56%),' +
+      'radial-gradient(circle at 54% 45%,rgba(24,16,46,0.86),#04020a 82%)';
+    $('dim').style.opacity = String(Math.max(0, Math.min(90, S.dim)) / 100);
+    $('art').style.backgroundImage = S.img ? 'url("' + S.img + '")' : '';
+    $('art').textContent = S.img ? '' : '♪';
+    $('title').textContent = S.t || '';
+    $('artist').textContent = S.a || '';
+    $('bPlay').textContent = S.p ? '\u23F8' : '\u25B6';
+    $('bShuf').classList.toggle('on', Boolean(S.sh));
+    $('bRep').classList.toggle('on', S.rp !== 'off');
+    $('bQueue').classList.toggle('on', Boolean(S.queue));
+    $('seek').max = S.dur || 100;
+    $('seek').value = S.pos || 0;
+    $('now').textContent = fmt(S.pos);
+    $('end').textContent = fmt(S.dur);
+    $('chkFollow').checked = Boolean(S.followCover);
+    $('chkGalaxy').checked = Boolean(S.galaxy);
+    $('galaxy').style.opacity = S.galaxy ? '1' : '0';
+    $('rngDim').value = 100 - (Number(S.dim) || 0);
+    $('dimVal').textContent = (100 - (Number(S.dim) || 0)) + '%';
+  }
+
+  function renderLines(list){
+    var box = $('lines'); if (!box) return;
+    box.innerHTML = '';
+    (list && list.length ? list : [S.t + (S.a ? ' — ' + S.a : '')]).forEach(function(item, idx){
+      var p = document.createElement('p');
+      p.textContent = typeof item === 'string' ? item : (item.x || item.n || '');
+      if (idx === 0) p.className = 'now';
+      box.appendChild(p);
+    });
+  }
+
+  function parseLrc(raw){
+    return raw.split('\n').map(function(l){
+      var m = l.match(/^\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)$/);
+      if (!m) return null;
+      var ms = (Number(m[1]) * 60 + Number(m[2])) * 1000;
+      var txt = (m[3] || '').trim();
+      return txt ? { t: ms, x: txt } : null;
+    }).filter(Boolean);
+  }
+
+  var lastLyricIdx = -1;
+  function syncLyricsToPos(posMs){
+    if (S.queue || !syncedLines.length) return;
+    var idx = 0;
+    for (var i = 0; i < syncedLines.length; i++) {
+      if (syncedLines[i].t <= posMs + 220) idx = i;
+      else break;
+    }
+    var box = $('lines'); if (!box) return;
+    if (box.childElementCount !== syncedLines.length || lastLyricIdx === -1) {
+      box.innerHTML = '';
+      syncedLines.forEach(function(item, i){
+        var p = document.createElement('p');
+        p.textContent = item.x;
+        p.dataset.idx = String(i);
+        box.appendChild(p);
+      });
+      lastLyricIdx = -1;
+    }
+    if (idx !== lastLyricIdx) {
+      lastLyricIdx = idx;
+      var ps = box.children;
+      for (var j = 0; j < ps.length; j++) {
+        var dist = j - idx;
+        var el = ps[j];
+        if (dist === 0) {
+          el.className = 'now';
+          el.style.opacity = '1';
+          el.style.transform = 'none';
+        } else if (dist < 0) {
+          el.className = '';
+          el.style.opacity = String(Math.max(0.14, 0.34 + dist * 0.07));
+          el.style.transform = 'scale(1)';
+        } else {
+          el.className = '';
+          el.style.opacity = String(Math.max(0.18, 0.66 - dist * 0.06));
+          el.style.transform = 'scale(1)';
+        }
+      }
+      var active = ps[idx];
+      if (active) {
+        var targetTop = active.offsetTop - box.clientHeight * 0.28;
+        box.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
+      }
+    }
+  }
+
+  async function fetchLyrics(title, artist){
+    if (!title || title === 'Glass TV') return;
+    var key = title + '|' + artist;
+    if (key === lastTrackKey) { syncLyricsToPos(S.pos || 0); return; }
+    lastTrackKey = key;
+    syncedLines = [];
+    lines = [];
+    lastLyricIdx = -1;
+    try {
+      var res = await fetch('https://lrclib.net/api/search?' + new URLSearchParams({ track_name: title, artist_name: artist || '' }));
+      var arr = await res.json();
+      var hit = Array.isArray(arr) ? (arr.find(function(x){ return x.syncedLyrics || x.plainLyrics; }) || arr[0]) : null;
+      if (hit && hit.syncedLyrics && key === lastTrackKey) {
+        syncedLines = parseLrc(hit.syncedLyrics);
+        if (syncedLines.length) { syncLyricsToPos(S.pos || 0); return; }
+      }
+      var raw = (hit && hit.plainLyrics) || '';
+      if (raw && key === lastTrackKey) {
+        lines = raw.split('\n').map(function(l){ return l.replace(/^\[\d+:\d+(?:\.\d+)?\]\s*/, '').trim(); }).filter(Boolean);
+        if (!S.queue) renderLines(lines.slice(0, 14));
+      }
+    } catch (e) {}
+  }
+
+  async function spotifyLogin(){
+    var cid = (store('cid') || DEFAULT_CID).trim();
+    var ver = Array.from(crypto.getRandomValues(new Uint8Array(48)), function(n){ return ('0' + n.toString(16)).slice(-2); }).join('');
+    store('ver', ver);
+    var digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(ver));
+    var challenge = btoa(String.fromCharCode.apply(null, new Uint8Array(digest))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+    var authUrl = 'https://accounts.spotify.com/authorize?' + new URLSearchParams({
+      client_id: cid,
+      response_type: 'code',
+      redirect_uri: HOME,
+      code_challenge_method: 'S256',
+      code_challenge: challenge,
+      scope: 'streaming user-read-email user-read-private user-read-playback-state user-modify-playback-state playlist-read-private'
+    });
+    window.location.assign(authUrl);
+  }
+
+  async function tokenReq(extra){
+    var cid = (store('cid') || DEFAULT_CID).trim();
+    var r = await fetch('https://accounts.spotify.com/api/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams(Object.assign({ client_id: cid }, extra))
+    });
+    var j = await r.json();
+    if (!r.ok) throw new Error(j.error_description || j.error || 'Token hiba');
+    tok = { a: j.access_token, r: j.refresh_token || (tok && tok.r) || null, x: Date.now() + (j.expires_in - 60) * 1000 };
+    store('tok', JSON.stringify(tok));
+  }
+
+  async function ensureToken(){
+    if (!tok || !tok.r) throw new Error('Nincs token');
+    if (Date.now() > tok.x) await tokenReq({ grant_type: 'refresh_token', refresh_token: tok.r });
+  }
+
+  async function api(path, method, body){
+    await ensureToken();
+    var r = await fetch('https://api.spotify.com/v1' + path, {
+      method: method || 'GET',
+      headers: { Authorization: 'Bearer ' + tok.a },
+      body: body ? JSON.stringify(body) : undefined
+    });
+    if (r.status === 204) return null;
+    if (!r.ok) throw new Error('Spotify ' + r.status);
+    return r.json();
+  }
+
+  function pub(way, obj){
+    try { if (mq && mq.connected) mq.publish('glasstv/' + CODE + way, JSON.stringify(obj)); } catch (e) {}
+  }
+
+  async function pollSpotify(){
+    if (!tok || !tok.r) return;
+    try {
+      var d = await api('/me/player');
+      if (d && d.item) {
+        var al = d.item.album || {};
+        S.t = d.item.name || S.t;
+        S.a = (d.item.artists || []).map(function(x){ return x.name; }).join(', ');
+        S.img = (al.images && al.images[0] && al.images[0].url) || '';
+        S.pos = d.progress_ms || 0;
+        S.dur = d.item.duration_ms || 0;
+        S.p = Boolean(d.is_playing);
+        S.sh = Boolean(d.shuffle_state);
+        S.rp = d.repeat_state || 'off';
+        if (d.device) {
+          S.devName = d.device.name || '';
+          S.devId = d.device.id || '';
+          if (typeof d.device.volume_percent === 'number') S.vol = d.device.volume_percent;
+        }
+        $('meta').textContent = '\u25C9 ' + (S.devName || 'Spotify Connect');
+        extractCover(S.img);
+        paint();
+        fetchLyrics(S.t, S.a);
+        syncLyricsToPos(S.pos);
+        pub('/s', { S: S, stats: { track: S.t, artist: S.a, device: S.devName, playing: S.p, shuffle: S.sh, repeat: S.rp, updatedAt: Date.now() } });
+      }
+    } catch (e) {
+      $('meta').textContent = e.message;
+    }
+  }
+
+  function startPolling(){
+    if (pollTimer) clearInterval(pollTimer);
+    pollSpotify();
+    pollTimer = setInterval(pollSpotify, 3000);
+  }
+
+  function setUnlocked(v){
+    store('code_ok', v ? '1' : '0');
+    S.auth = v;
+    $('gate').classList.toggle('hide', v);
+  }
+
+  var submittingGate = false;
+  async function checkCodeAndGo(){
+    var inp = $('codeInp');
+    var btn = $('codeBtn');
+    var err = $('codeErr');
+    var v = String((inp ? inp.value : '')).trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (v !== CODE) {
+      if (err) err.textContent = 'Hibás kód.';
+      return;
+    }
+    if (submittingGate) return;
+    submittingGate = true;
+    if (err) err.textContent = '';
+    if (btn) { btn.disabled = true; btn.textContent = 'Belépés…'; }
+    store('code_ok', '1');
+    pub('/c', { do: 'hello' });
+    try {
+      if (tok && tok.r) {
+        await ensureToken();
+        setUnlocked(true);
+        startPolling();
+        submittingGate = false;
+        if (btn) { btn.disabled = false; btn.textContent = 'Belépés'; }
+        return;
+      }
+      await spotifyLogin();
+    } catch (errObj) {
+      tok = null;
+      store('tok', null);
+      try {
+        await spotifyLogin();
+      } catch (e2) {
+        submittingGate = false;
+        if (btn) { btn.disabled = false; btn.textContent = 'Belépés'; }
+        setUnlocked(true);
+        if (err) err.textContent = (e2 && e2.message) || 'Spotify átirányítási hiba';
+        say('Spotify belépés szükséges a Beállításokban.');
+      }
+    }
+  }
+
+  $('codeBtn').addEventListener('click', checkCodeAndGo);
+  $('codeInp').addEventListener('keydown', function(e){
+    if (e.key === 'Enter') { e.preventDefault(); checkCodeAndGo(); }
+  });
+
+  // Real QR Code (Version 1-6, Byte mode, ECC-L) so phone cameras actually scan it
+  function makeQrSvg(text){
+    var bytes = new TextEncoder().encode(String(text || ''));
+    var specs = [
+      null,
+      { ver:1, total:26, ec:7,  align:[] },
+      { ver:2, total:44, ec:10, align:[6,18] },
+      { ver:3, total:70, ec:15, align:[6,22] },
+      { ver:4, total:100,ec:20, align:[6,26] },
+      { ver:5, total:134,ec:26, align:[6,30] },
+      { ver:6, total:172,ec:36, align:[6,34] }
+    ];
+    var spec = null;
+    for (var v = 1; v <= 6; v++) {
+      var dataCap = specs[v].total - specs[v].ec;
+      if (bytes.length + 3 <= dataCap) { spec = specs[v]; break; }
+    }
+    if (!spec) spec = specs[6];
+    var size = spec.ver * 4 + 17;
+    var dataCap = spec.total - spec.ec;
+
+    // Bit buffer
+    var bits = [];
+    function pushBits(val, len){ for (var i = len - 1; i >= 0; i--) bits.push((val >> i) & 1); }
+    pushBits(4, 4); // byte mode
+    pushBits(bytes.length, 8);
+    for (var i = 0; i < bytes.length; i++) pushBits(bytes[i], 8);
+    var term = Math.min(4, dataCap * 8 - bits.length);
+    if (term > 0) pushBits(0, term);
+    while (bits.length % 8 !== 0) bits.push(0);
+    var codewords = [];
+    for (var i = 0; i < bits.length; i += 8) {
+      var b = 0;
+      for (var k = 0; k < 8; k++) b = (b << 1) | bits[i + k];
+      codewords.push(b);
+    }
+    var pad = 0;
+    while (codewords.length < dataCap) {
+      codewords.push(pad++ % 2 === 0 ? 0xec : 0x11);
+    }
+
+    // GF(256) Reed-Solomon EC
+    var exp = new Array(256), log = new Array(256), x = 1;
+    for (var i = 0; i < 255; i++) { exp[i] = x; log[x] = i; x <<= 1; if (x & 256) x ^= 0x11d; }
+    exp[255] = exp[0];
+    function gfMul(a, b){ return (a && b) ? exp[(log[a] + log[b]) % 255] : 0; }
+    var gen = [1];
+    for (var i = 0; i < spec.ec; i++) {
+      var next = new Array(gen.length + 1).fill(0);
+      for (var j = 0; j < gen.length; j++) {
+        next[j] ^= gen[j];
+        next[j + 1] ^= gfMul(gen[j], exp[i]);
+      }
+      gen = next;
+    }
+    var ecc = new Array(spec.ec).fill(0);
+    for (var i = 0; i < codewords.length; i++) {
+      var factor = codewords[i] ^ ecc[0];
+      ecc.shift(); ecc.push(0);
+      for (var j = 0; j < spec.ec; j++) ecc[j] ^= gfMul(gen[j + 1], factor);
+    }
+    var msg = codewords.concat(ecc);
+
+    // Matrix setup
+    var grid = Array.from({ length: size }, function(){ return new Array(size).fill(0); });
+    var reserved = Array.from({ length: size }, function(){ return new Array(size).fill(false); });
+    function setMod(r, c, v, isFunc){
+      if (r < 0 || c < 0 || r >= size || c >= size) return;
+      grid[r][c] = v ? 1 : 0;
+      if (isFunc) reserved[r][c] = true;
+    }
+    function finder(ox, oy){
+      for (var y = -1; y <= 7; y++) for (var x = -1; x <= 7; x++) {
+        var on = (x >= 0 && x <= 6 && (y === 0 || y === 6)) || (y >= 0 && y <= 6 && (x === 0 || x === 6)) || (x >= 2 && x <= 4 && y >= 2 && y <= 4);
+        setMod(oy + y, ox + x, on, true);
+      }
+    }
+    finder(0, 0); finder(size - 7, 0); finder(0, size - 7);
+    for (var i = 8; i < size - 8; i++) {
+      setMod(6, i, i % 2 === 0, true);
+      setMod(i, 6, i % 2 === 0, true);
+    }
+    if (spec.align.length) {
+      for (var ay = 0; ay < spec.align.length; ay++) for (var ax = 0; ax < spec.align.length; ax++) {
+        var cy = spec.align[ay], cx = spec.align[ax];
+        if ((cy < 9 && cx < 9) || (cy < 9 && cx > size - 10) || (cy > size - 10 && cx < 9)) continue;
+        for (var dy = -2; dy <= 2; dy++) for (var dx = -2; dx <= 2; dx++) {
+          var on = Math.max(Math.abs(dy), Math.abs(dx)) !== 1;
+          setMod(cy + dy, cx + dx, on, true);
+        }
+      }
+    }
+    setMod(size - 8, 8, 1, true);
+    for (var r = 0; r < 9; r++) { reserved[r][8] = true; reserved[8][r] = true; }
+    for (var r = 0; r < 8; r++) { reserved[size - 1 - r][8] = true; reserved[8][size - 1 - r] = true; }
+
+    // Data placement (mask 0: (r + c) % 2 === 0)
+    var bitIdx = 0, dir = -1;
+    for (var col = size - 1; col > 0; col -= 2) {
+      if (col === 6) col = 5;
+      for (var step = 0; step < size; step++) {
+        var row = dir === -1 ? (size - 1 - step) : step;
+        for (var dc = 0; dc < 2; dc++) {
+          var c = col - dc;
+          if (reserved[row][c]) continue;
+          var b = bitIdx < msg.length * 8 ? ((msg[bitIdx >> 3] >> (7 - (bitIdx & 7))) & 1) : 0;
+          bitIdx++;
+          if ((row + c) % 2 === 0) b ^= 1;
+          grid[row][c] = b;
+        }
+      }
+      dir = -dir;
+    }
+
+    // Format info for ECC-L (01), mask 0 -> 0x77c4
+    var fmtBits = 0x77c4;
+    for (var i = 0; i < 6; i++) setMod(8, i, (fmtBits >> (14 - i)) & 1, false);
+    setMod(8, 7, (fmtBits >> 8) & 1, false);
+    setMod(8, 8, (fmtBits >> 7) & 1, false);
+    setMod(7, 8, (fmtBits >> 6) & 1, false);
+    for (var i = 0; i < 6; i++) setMod(5 - i, 8, (fmtBits >> (5 - i)) & 1, false);
+    for (var i = 0; i < 7; i++) setMod(size - 1 - i, 8, (fmtBits >> i) & 1, false);
+    for (var i = 0; i < 8; i++) setMod(8, size - 8 + i, (fmtBits >> (7 + i)) & 1, false);
+
+    var rects = '';
+    for (var r = 0; r < size; r++) for (var c = 0; c < size; c++) {
+      if (grid[r][c]) rects += '<rect x="' + c + '" y="' + r + '" width="1" height="1" fill="#0b0614"/>';
+    }
+    return '<svg viewBox="-2 -2 ' + (size + 4) + ' ' + (size + 4) + '" width="100%" height="100%" shape-rendering="crispEdges"><rect x="-2" y="-2" width="' + (size + 4) + '" height="' + (size + 4) + '" fill="#fff"/>' + rects + '</svg>';
+  }
+  function renderRemoteQr(){
+    var url = HOME + '?remote=1&code=' + encodeURIComponent(CODE);
+    if ($('qrSvg')) $('qrSvg').innerHTML = makeQrSvg(url);
+    if ($('qrLink')) $('qrLink').textContent = url;
+  }
+  $('gear').addEventListener('click', function(){
+    $('settingsSheet').classList.toggle('hide');
+    if (!$('settingsSheet').classList.contains('hide')) renderRemoteQr();
+  });
+  $('bClose').addEventListener('click', function(){ $('settingsSheet').classList.add('hide'); });
+  $('bFull').addEventListener('click', function(){
+    var d = document.documentElement;
+    var req = d.requestFullscreen || d.webkitRequestFullscreen;
+    if (req) req.call(d);
+  });
+
+  function saveLook(){
+    store('look', JSON.stringify({ c1:S.c1, c2:S.c2, dim:S.dim, followCover:S.followCover, galaxy:S.galaxy }));
+    paint();
+    pub('/s', { S: S });
+  }
+  $('h1').addEventListener('input', function(){ S.followCover = false; S.c1 = hslToHex(+$('h1').value, 88, 54); saveLook(); });
+  $('h2').addEventListener('input', function(){ S.followCover = false; S.c2 = hslToHex(+$('h2').value, 88, 56); saveLook(); });
+  $('chkFollow').addEventListener('change', function(e){ S.followCover = e.target.checked; if (S.followCover && S.img) matchCoverColors(S.img, true); saveLook(); });
+  $('rngDim').addEventListener('input', function(e){ S.dim = 100 - Math.max(10, Math.min(100, +e.target.value)); saveLook(); });
+
+  async function runCmd(c){
+    if (!c) return;
+    if (c.S) { var prevImg = S.img; Object.assign(S, c.S); paint(); if (S.followCover && S.img && S.img !== prevImg) matchCoverColors(S.img, true); fetchLyrics(S.t, S.a); return; }
+    if (c.do === 'look' && Array.isArray(c.colors)) { S.c1 = c.colors[0] || S.c1; S.c2 = c.colors[1] || S.c2; saveLook(); return; }
+    if (c.do === 'dim') { S.dim = Number(c.value || 0); saveLook(); return; }
+    if (c.do === 'brightness') { S.dim = 100 - Number(c.value || 100); saveLook(); return; }
+    if (tok && tok.r) {
+      try {
+        if (c.do === 'toggle') await api('/me/player/' + (S.p ? 'pause' : 'play'), 'PUT');
+        if (c.do === 'next') await api('/me/player/next', 'POST');
+        if (c.do === 'prev') await api('/me/player/previous', 'POST');
+        if (c.do === 'seek') await api('/me/player/seek?position_ms=' + Math.round(c.ms || 0), 'PUT');
+        if (c.do === 'shuffle') await api('/me/player/shuffle?state=' + !S.sh, 'PUT');
+        if (c.do === 'repeat') {
+          var nxt = { off: 'context', context: 'track', track: 'off' }[S.rp] || 'off';
+          await api('/me/player/repeat?state=' + nxt, 'PUT');
+        }
+        if (c.do === 'queue') {
+          S.queue = !S.queue; paint();
+          if (S.queue) {
+            var q = await api('/me/player/queue');
+            renderLines((q.queue || []).slice(0, 10).map(function(i){ return i.name; }));
+          } else {
+            renderLines(lines.slice(0, 14));
+          }
+        }
+        setTimeout(pollSpotify, 400);
+      } catch (e) { say(e.message); }
+    }
+  }
+
+  $('bPlay').addEventListener('click', function(){ runCmd({ do: 'toggle' }); });
+  $('bNext').addEventListener('click', function(){ runCmd({ do: 'next' }); });
+  $('bPrev').addEventListener('click', function(){ runCmd({ do: 'prev' }); });
+  $('bShuf').addEventListener('click', function(){ runCmd({ do: 'shuffle' }); });
+  $('bRep').addEventListener('click', function(){ runCmd({ do: 'repeat' }); });
+  $('bQueue').addEventListener('click', function(){ runCmd({ do: 'queue' }); });
+  $('seek').addEventListener('change', function(e){ runCmd({ do: 'seek', ms: Number(e.target.value) }); });
+
+  $('chkGalaxy').addEventListener('change', function(e){ S.galaxy = e.target.checked; saveLook(); });
+
+  (function initGalaxy(){
+    var cv = $('galaxy'); if (!cv) return;
+    var ctx = cv.getContext('2d');
+    var stars = [], clouds = [], meteors = [], t0 = 0, nextMeteor = 1800;
+    function resize(){
+      var dpr = Math.min(window.devicePixelRatio || 1, 2);
+      cv.width = Math.floor(window.innerWidth * dpr);
+      cv.height = Math.floor(window.innerHeight * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (!stars.length) {
+        var palettes = ['255,255,255', '216,180,254', '244,114,182', '129,140,248', '103,232,249'];
+        for (var i = 0; i < 9500; i++) {
+          var isHalo = i < 3200;
+          var isBright = i >= 9150;
+          var isBlink = (i % 13) === 0;
+          var arm = i % 5;
+          var dist = isHalo ? Math.pow(Math.random(), 0.48) : Math.pow(Math.random(), 0.76);
+          var spread = isHalo ? (Math.random() * Math.PI * 2) : (arm * (Math.PI * 0.4) + dist * 6.1 + (Math.random() - 0.5) * (0.24 + dist * 0.58));
+          stars.push({
+            dist: dist,
+            angle: spread,
+            speed: (isHalo ? 0.000009 : 0.000018) + (1 - dist) * 0.000032,
+            r: isBright ? (1.2 + Math.random() * 1.15) : (isHalo ? (0.18 + Math.random() * 0.55) : (0.2 + Math.random() * 0.85)),
+            phase: Math.random() * Math.PI * 2,
+            tw: isBlink ? (3.0 + Math.random() * 4.2) : (0.45 + Math.random() * 1.5),
+            col: palettes[i % palettes.length],
+            tintSlot: i % 2,
+            halo: isHalo,
+            bright: isBright,
+            blink: isBlink
+          });
+        }
+        for (var c = 0; c < 10; c++) {
+          clouds.push({
+            x: 0.14 + Math.random() * 0.72,
+            y: 0.14 + Math.random() * 0.72,
+            rad: 0.22 + Math.random() * 0.28,
+            hue: c % 3 === 0 ? '139,92,246' : (c % 3 === 1 ? '236,72,153' : '56,189,248'),
+            tintSlot: c % 2,
+            drift: (Math.random() - 0.5) * 0.000025
+          });
+        }
+      }
+    }
+    resize();
+    window.addEventListener('resize', resize);
+    function spawnMeteor(w, h){
+      var sx = Math.random() * w * 0.85;
+      var sy = Math.random() * h * 0.35;
+      var ang = 0.52 + Math.random() * 0.25;
+      var spd = 0.72 + Math.random() * 0.45;
+      meteors.push({ x: sx, y: sy, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, life: 1, len: 90 + Math.random() * 90 });
+    }
+    function tick(now){
+      var w = window.innerWidth, h = window.innerHeight;
+      if (S.galaxy && w && h) {
+        var dt = Math.min(50, t0 ? (now - t0) : 16);
+        t0 = now;
+        ctx.clearRect(0, 0, w, h);
+
+        var cx = w * 0.5, cy = h * 0.5, maxR = Math.hypot(w, h) * 0.85;
+        var useCoverTint = S.followCover && window.__gtvCoverRgb && window.__gtvCoverRgb.length === 2;
+        var rgbA = useCoverTint ? window.__gtvCoverRgb[0] : [139, 92, 246];
+        var rgbB = useCoverTint ? window.__gtvCoverRgb[1] : [236, 72, 153];
+        var tintA = rgbA.join(',');
+        var tintB = rgbB.join(',');
+
+        // Subtle cover-tinted galaxy core & spiral glow
+        var core = ctx.createRadialGradient(cx, cy, 6, cx, cy, maxR * 0.48);
+        core.addColorStop(0, 'rgba(255,255,255,0.16)');
+        core.addColorStop(0.26, 'rgba(' + tintA + ',0.22)');
+        core.addColorStop(0.62, 'rgba(' + tintB + ',0.13)');
+        core.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = core;
+        ctx.fillRect(0, 0, w, h);
+
+        // Drifting faint nebula clouds (cover-tinted when enabled)
+        for (var c = 0; c < clouds.length; c++) {
+          var cl = clouds[c];
+          cl.x += cl.drift * dt;
+          var px = (cl.x + Math.sin(now * 0.000045 + c * 1.7) * 0.08) * w;
+          var py = (cl.y + Math.cos(now * 0.000038 + c * 1.3) * 0.07) * h;
+          var cHue = useCoverTint ? (cl.tintSlot === 0 ? tintA : tintB) : cl.hue;
+          var rg = ctx.createRadialGradient(px, py, 12, px, py, cl.rad * maxR);
+          rg.addColorStop(0, 'rgba(' + cHue + ',0.20)');
+          rg.addColorStop(0.58, 'rgba(' + cHue + ',0.07)');
+          rg.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = rg;
+          ctx.fillRect(0, 0, w, h);
+        }
+
+        // Rotating spiral starfield with blinking & glowing stars
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(now * 0.000012);
+        for (var i = 0; i < stars.length; i++) {
+          var st = stars[i];
+          st.angle += st.speed * dt;
+          var rad = st.dist * maxR * 0.95;
+          var sx = Math.cos(st.angle) * rad * (w / Math.max(w, h) * 1.25);
+          var sy = Math.sin(st.angle) * rad * (h / Math.max(w, h) * 1.25);
+          var wave = 0.5 + 0.5 * Math.sin(now * 0.001 * st.tw + st.phase);
+          if (st.blink) wave = Math.pow(wave, 3.2);
+          var baseA = st.bright ? 0.92 : (st.halo ? 0.34 : 0.62);
+          var alpha = baseA * (st.blink ? (0.12 + 0.88 * wave) : (0.35 + 0.65 * wave));
+          var sCol = useCoverTint ? (st.bright ? '255,255,255' : (st.tintSlot === 0 ? tintA : tintB)) : st.col;
+          ctx.fillStyle = 'rgba(' + sCol + ',' + alpha.toFixed(3) + ')';
+          ctx.beginPath();
+          ctx.arc(sx, sy, st.r, 0, Math.PI * 2);
+          ctx.fill();
+          if (st.bright || (st.blink && wave > 0.75)) {
+            ctx.fillStyle = 'rgba(' + (useCoverTint ? tintB : sCol) + ',' + (alpha * 0.24).toFixed(3) + ')';
+            ctx.beginPath();
+            ctx.arc(sx, sy, st.r * (st.bright ? 3.4 : 2.8), 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+
+        // Shooting stars (subtle, frequent enough to feel alive)
+        if (now > nextMeteor) {
+          spawnMeteor(w, h);
+          nextMeteor = now + 2200 + Math.random() * 4200;
+        }
+        for (var m = meteors.length - 1; m >= 0; m--) {
+          var mt = meteors[m];
+          mt.x += mt.vx * dt;
+          mt.y += mt.vy * dt;
+          mt.life -= dt * 0.0011;
+          if (mt.life <= 0) { meteors.splice(m, 1); continue; }
+          var tx = mt.x - mt.vx * mt.len;
+          var ty = mt.y - mt.vy * mt.len;
+          var mg = ctx.createLinearGradient(tx, ty, mt.x, mt.y);
+          mg.addColorStop(0, 'rgba(255,255,255,0)');
+          mg.addColorStop(1, 'rgba(245,208,254,' + (mt.life * 0.85).toFixed(3) + ')');
+          ctx.strokeStyle = mg;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(tx, ty);
+          ctx.lineTo(mt.x, mt.y);
+          ctx.stroke();
+        }
+      }
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  })();
+
+  (async function boot(){
+    if (params.get('code')) {
+      try {
+        await tokenReq({
+          grant_type: 'authorization_code',
+          code: params.get('code'),
+          redirect_uri: HOME,
+          code_verifier: store('ver')
+        });
+        store('ver', null);
+        history.replaceState(null, '', HOME);
+        setUnlocked(true);
+      } catch (e) { say(e.message); }
+    }
+
+    if (params.get('remote') === '1') {
+      var rCode = (params.get('code') || CODE).trim().toLowerCase().replace(/[^a-z0-9]/g, '') || CODE;
+      CODE = rCode;
+      setUnlocked(true);
+      $('gear').classList.add('hide');
+      $('right').innerHTML =
+        '<div style="display:flex;flex-direction:column;gap:14px;height:100%;justify-content:center;align-items:center;text-align:center">' +
+          '<div id="meta" style="opacity:.8">Távirányító · ' + CODE + '</div>' +
+          '<div class="tune-grid" style="width:100%;max-width:460px">' +
+            '<label>1. szín<input id="rmH1" class="hue" type="range" min="0" max="360" value="263"></label>' +
+            '<label>2. szín<input id="rmH2" class="hue" type="range" min="0" max="360" value="330"></label>' +
+          '</div>' +
+          '<div class="checks" style="justify-content:center">' +
+            '<label><input id="rmFollow" type="checkbox"' + (S.followCover ? ' checked' : '') + '> Borító követése</label>' +
+            '<label><input id="rmGalaxy" type="checkbox"' + (S.galaxy ? ' checked' : '') + '> Galaxy háttér</label>' +
+          '</div>' +
+          '<div style="width:100%;max-width:340px"><label style="display:flex;flex-direction:column;gap:6px;font-size:.85em">Fényerő: <span id="rmDimV">' + (100 - (S.dim || 0)) + '%</span><input id="rmDim" type="range" min="10" max="100" value="' + (100 - (S.dim || 0)) + '"></label></div>' +
+        '</div>';
+      $('rmH1').addEventListener('input', function(){ S.followCover = false; S.c1 = hslToHex(+$('rmH1').value, 88, 54); saveLook(); });
+      $('rmH2').addEventListener('input', function(){ S.followCover = false; S.c2 = hslToHex(+$('rmH2').value, 88, 56); saveLook(); });
+      $('rmFollow').addEventListener('change', function(e){ S.followCover = e.target.checked; saveLook(); });
+      $('rmGalaxy').addEventListener('change', function(e){ S.galaxy = e.target.checked; saveLook(); });
+      $('rmDim').addEventListener('input', function(e){ var v = +e.target.value; S.dim = 100 - v; $('rmDimV').textContent = v + '%'; saveLook(); });
+      paint();
+      window.addEventListener('load', function(){
+        if (!window.mqtt) return;
+        try {
+          mq = mqtt.connect('wss://broker.emqx.io:8084/mqtt');
+          mq.on('connect', function(){
+            mq.subscribe('glasstv/' + CODE + '/s');
+            pub('/c', { do: 'hello' });
+          });
+          mq.on('message', function(_, m){
+            var raw = m.toString();
+            if (!raw || (raw[0] !== '{' && raw[0] !== '[')) return;
+            try { var j = JSON.parse(raw); if (j.S) { Object.assign(S, j.S); paint(); } } catch (e) {}
+          });
+        } catch (e) {}
+      });
+      return;
+    }
+    var returnedFromSpotify = store('code_ok') === '1' && tok && tok.r;
+    setUnlocked(Boolean(returnedFromSpotify));
+    if (store('code_ok') === '1' && (!tok || !tok.r) && $('codeErr')) {
+      $('codeErr').textContent = 'Nyomd meg a Belépés gombot a Spotify folytatásához.';
+    }
+    paint();
+    if (returnedFromSpotify) startPolling();
+    setInterval(function(){
+      if (!S.p || !S.dur) return;
+      S.pos = Math.min(S.dur, (S.pos || 0) + 250);
+      if (document.activeElement !== $('seek')) {
+        $('seek').value = S.pos;
+        $('now').textContent = fmt(S.pos);
+      }
+      syncLyricsToPos(S.pos);
+    }, 250);
+
+    window.addEventListener('load', function(){
+      if (!window.mqtt) { $('meta').textContent = 'Offline'; return; }
+      try {
+        mq = mqtt.connect('wss://broker.emqx.io:8084/mqtt');
+        mq.on('connect', function(){
+          mq.subscribe('glasstv/' + CODE + '/c');
+          mq.subscribe('glasstv/' + CODE + '/s');
+          pub('/c', { do: 'hello' });
+        });
+        mq.on('message', function(_, m){
+          var raw = m.toString();
+          if (!raw || (raw[0] !== '{' && raw[0] !== '[')) return;
+          try { runCmd(JSON.parse(raw)); } catch (e) {}
+        });
+      } catch (e) {}
+    });
+  })();
+})();
+</script>
+</body>
+</html>
